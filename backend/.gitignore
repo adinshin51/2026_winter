@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+memos.db
+memos.db-journal
+memos.db-wal
+memos.db-shm
