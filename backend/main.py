@@ -3,22 +3,39 @@ from contextlib import asynccontextmanager, closing
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, StrictBool
 
 DB_PATH = Path(__file__).resolve().with_name("memos.db")
 
 
+class MemoCreate(BaseModel):
+    content: str
+
+
+class MemoCompletionUpdate(BaseModel):
+    completed: StrictBool
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    with closing(sqlite3.connect(DB_PATH)) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        # Serialize schema changes when multiple server processes start together.
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS memos (
                 id INTEGER PRIMARY KEY,
-                content TEXT NOT NULL
+                content TEXT NOT NULL,
+                completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1))
             )
         """)
-        conn.commit()
+        columns = {column[1] for column in conn.execute("PRAGMA table_info(memos)")}
+        if "completed" not in columns:
+            conn.execute("""
+                ALTER TABLE memos
+                ADD COLUMN completed INTEGER NOT NULL DEFAULT 0
+                CHECK (completed IN (0, 1))
+            """)
     yield
 
 
@@ -27,23 +44,24 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Content-Type"],
 )
 # 이 설정은 http://localhost:5173에서 열린 화면이 메모 목록을 조회하거나
 # JSON으로 새 메모를 보낼 수 있게 해요. 팀원이 나중에 Mac에서 실행할 때도 React 주소를 http://localhost:5173으로 열면 같은 설정을 써요.
 
+
 @app.get("/memos")
 def get_memos():
     with closing(sqlite3.connect(DB_PATH)) as conn:
         rows = conn.execute(
-            "SELECT id, content FROM memos ORDER BY id"
+            "SELECT id, content FROM memos WHERE completed = 0 ORDER BY id"
         ).fetchall()
 
-    return [{"id": memo_id, "content": content} for memo_id, content in rows]
-
-class MemoCreate(BaseModel):
-    content: str
+    return [
+        {"id": memo_id, "content": content, "completed": False}
+        for memo_id, content in rows
+    ]
 
 
 @app.post("/memos", status_code=201)
@@ -61,4 +79,21 @@ def create_memo(memo: MemoCreate):
         memo_id = cursor.lastrowid
         conn.commit()
 
-    return {"id": memo_id, "content": content}
+    return {"id": memo_id, "content": content, "completed": False}
+
+
+@app.patch("/memos/{id}")
+def update_memo_completion(id: int, memo: MemoCompletionUpdate):
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        cursor = conn.execute(
+            "UPDATE memos SET completed = ? WHERE id = ?",
+            (int(memo.completed), id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="메모를 찾을 수 없습니다.")
+
+        (content,) = conn.execute(
+            "SELECT content FROM memos WHERE id = ?", (id,)
+        ).fetchone()
+
+    return {"id": id, "content": content, "completed": memo.completed}
