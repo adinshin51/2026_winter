@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import './App.css'
 
 const API_URL = 'http://localhost:8000'
 
@@ -88,52 +89,102 @@ function App() {
   }
 
   return (
-    <main>
-      <h1>퀵 메모</h1>
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="목록 탐색">
+        <div className="sidebar-brand">
+          <span className="app-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none">
+              <circle cx="7" cy="7" r="2" fill="currentColor" />
+              <circle cx="7" cy="14" r="2" fill="currentColor" />
+              <circle cx="7" cy="21" r="2" fill="currentColor" />
+              <path d="M13 7h9M13 14h9M13 21h9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span>나의 목록</span>
+        </div>
 
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="memo-content">기억할 일</label>
+        <p className="sidebar-caption">목록</p>
+        <nav>
+          <a className="list-link" href="#memo-heading" aria-current="page">
+            <span className="list-icon" aria-hidden="true">≡</span>
+            <span>퀵 메모</span>
+            <span className="sidebar-count">{isLoading || loadError ? '—' : memos.length}</span>
+          </a>
+        </nav>
 
-        <input
-          id="memo-content"
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          placeholder="예: 지우개 사기"
-          disabled={isSubmitting}
-        />
+        <p className="sidebar-note">작은 할 일도 잊지 않도록.</p>
+      </aside>
 
-        <button
-          type="submit"
-          disabled={isLoading || isSubmitting || content.trim() === ''}
-        >
-          {isSubmitting ? '저장 중…' : '추가'}
-        </button>
-      </form>
+      <main className="memo-pane">
+        <div className="pane-toolbar">나의 목록 <span aria-hidden="true">/</span> 퀵 메모</div>
 
-      {submitError && <p role="alert">{submitError}</p>}
+        <header className="memo-header">
+          <div>
+            <h1 id="memo-heading" tabIndex={-1}>퀵 메모</h1>
+            <p className="memo-description">생각난 일을 가볍게 적어두세요.</p>
+          </div>
+          <span className="memo-count" aria-label={loadError || isLoading ? '메모 수 확인 중' : `메모 ${memos.length}개`}>
+            {isLoading || loadError ? '—' : memos.length}
+          </span>
+        </header>
 
-      {isLoading ? (
-        <p>메모를 불러오는 중입니다.</p>
-      ) : (
-        <>
-          {loadError && <p role="alert">{loadError}</p>}
+        <section className="memo-content" aria-labelledby="memo-heading" aria-busy={isLoading}>
+          {loadError && <p className="notice" role="alert">{loadError}</p>}
 
-          {memos.length === 0 ? (
-            <p>
-              {loadError
-                ? '서버에 저장된 목록은 아직 확인할 수 없습니다.'
-                : '아직 메모가 없습니다.'}
-            </p>
+          {isLoading ? (
+            <p className="loading-message" role="status">메모를 불러오는 중입니다.</p>
+          ) : memos.length === 0 ? (
+            <div className="empty-state">
+              <svg className="empty-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <rect x="13" y="7" width="38" height="50" rx="8" stroke="currentColor" strokeWidth="2" />
+                <circle cx="24" cy="22" r="3" stroke="currentColor" strokeWidth="2" />
+                <circle cx="24" cy="33" r="3" stroke="currentColor" strokeWidth="2" />
+                <circle cx="24" cy="44" r="3" stroke="currentColor" strokeWidth="2" />
+                <path d="M33 22h9M33 33h9M33 44h9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <h2>{loadError ? '목록을 불러올 수 없어요' : '아직 메모가 없어요'}</h2>
+              <p>{loadError ? '연결이 준비되면 페이지를 새로고침해 주세요.' : '다이소 들리기, 지우개 사기… 생각날 때 적어보세요.'}</p>
+            </div>
           ) : (
-            <ul>
+            <ul className="memo-list">
               {memos.map((memo) => (
-                <li key={memo.id}>{memo.content}</li>
+                <li className="memo-row" key={memo.id}>
+                  <span className="memo-marker" aria-hidden="true" />
+                  <span className="memo-text">{memo.content}</span>
+                </li>
               ))}
             </ul>
           )}
-        </>
-      )}
-    </main>
+        </section>
+
+        <footer className="composer-area">
+          <form className="memo-form" onSubmit={handleSubmit}>
+            <label className="sr-only" htmlFor="memo-content">새로운 메모</label>
+            <span className="composer-plus" aria-hidden="true">+</span>
+            <input
+              id="memo-content"
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="새로운 메모"
+              disabled={isSubmitting}
+              autoComplete="off"
+              aria-describedby={submitError ? 'submit-error' : 'input-hint'}
+            />
+            <button
+              type="submit"
+              disabled={isLoading || isSubmitting || content.trim() === ''}
+            >
+              {isSubmitting ? '저장 중…' : '추가'}
+            </button>
+          </form>
+          {submitError ? (
+            <p className="submit-error" id="submit-error" role="alert">{submitError}</p>
+          ) : (
+            <p className="input-hint" id="input-hint">Enter 키로 빠르게 추가할 수 있어요.</p>
+          )}
+        </footer>
+      </main>
+    </div>
   )
 }
 
