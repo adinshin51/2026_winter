@@ -13,6 +13,9 @@ function App() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
 
+  const [completingId, setCompletingId] = useState(null)
+  const [completeError, setCompleteError] = useState('')
+
   // 화면이 열리면 저장된 메모 목록을 가져옵니다.
   useEffect(() => {
     const controller = new AbortController()
@@ -88,6 +91,42 @@ function App() {
     }
   }
 
+  // 서버가 완료 처리를 확인한 메모만 화면 목록에서 제외합니다.
+  async function handleComplete(memoId) {
+    if (completingId !== null) {
+      return
+    }
+
+    setCompletingId(memoId)
+    setCompleteError('')
+
+    try {
+      const response = await fetch(`${API_URL}/memos/${memoId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          completed: true,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error('완료 처리 실패')
+      }
+
+      setMemos((previousMemos) =>
+        previousMemos.filter((memo) => memo.id !== memoId)
+      )
+    } catch {
+      setCompleteError(
+        '완료 처리에 실패했습니다. 메모는 그대로 유지됩니다.'
+      )
+    } finally {
+      setCompletingId(null)
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="목록 탐색">
@@ -130,6 +169,9 @@ function App() {
 
         <section className="memo-content" aria-labelledby="memo-heading" aria-busy={isLoading}>
           {loadError && <p className="notice" role="alert">{loadError}</p>}
+          {completeError && (
+            <p className="notice" role="alert">{completeError}</p>
+          )}
 
           {isLoading ? (
             <p className="loading-message" role="status">메모를 불러오는 중입니다.</p>
@@ -149,7 +191,14 @@ function App() {
             <ul className="memo-list">
               {memos.map((memo) => (
                 <li className="memo-row" key={memo.id}>
-                  <span className="memo-marker" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="memo-marker"
+                    onClick={() => handleComplete(memo.id)}
+                    disabled={completingId !== null}
+                    aria-label={`${memo.content} 완료`}
+                    aria-busy={completingId === memo.id}
+                  />
                   <span className="memo-text">{memo.content}</span>
                 </li>
               ))}
