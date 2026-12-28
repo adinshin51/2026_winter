@@ -135,12 +135,28 @@
 .memo-list { margin: 0; padding: 0; list-style: none; }
 .memo-row { display: flex; align-items: flex-start; gap: 13px; min-height: 54px; }
 .memo-marker {
-  flex: 0 0 20px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.memo-marker::before {
+  content: '';
+  width: 20px;
   height: 20px;
-  margin-top: 16px;
   border: 1.5px solid #c7c7cc;
   border-radius: 50%;
 }
+.memo-marker:hover:not(:disabled)::before {
+  border-color: #007aff;
+  background: #eaf3ff;
+}
+.memo-marker:disabled { opacity: 0.5; }
 .memo-text {
   flex: 1;
   min-width: 0;
