@@ -16,6 +16,14 @@ function App() {
   const [completingId, setCompletingId] = useState(null)
   const [completeError, setCompleteError] = useState('')
 
+  const [editingId, setEditingId] = useState(null)
+  const [editContent, setEditContent] = useState('')
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [editError, setEditError] = useState('')
+
+  const [deletingId, setDeletingId] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+
   // 화면이 열리면 저장된 메모 목록을 가져옵니다.
   useEffect(() => {
     const controller = new AbortController()
@@ -127,6 +135,65 @@ function App() {
     }
   }
 
+  function startEditing(memo) {
+    setEditingId(memo.id)
+    setEditContent(memo.content)
+    setEditError('')
+  }
+
+  async function handleEditSubmit(event) {
+    event.preventDefault()
+
+    const trimmedContent = editContent.trim()
+    if (trimmedContent === '' || isSavingEdit) return
+
+    setIsSavingEdit(true)
+    setEditError('')
+
+    try {
+      const response = await fetch(`${API_URL}/memos/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: trimmedContent }),
+      })
+
+      if (!response.ok) throw new Error('메모 수정 실패')
+
+      const updatedMemo = await response.json()
+      setMemos((previousMemos) =>
+        previousMemos.map((memo) => (memo.id === updatedMemo.id ? updatedMemo : memo))
+      )
+      setEditingId(null)
+    } catch {
+      setEditError('수정 내용을 저장하지 못했어요. 입력한 내용은 유지돼요.')
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  async function handleDelete(memoId) {
+    if (deletingId !== null || !window.confirm('이 메모를 삭제할까요?')) return
+
+    setDeletingId(memoId)
+    setDeleteError('')
+
+    try {
+      const response = await fetch(`${API_URL}/memos/${memoId}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) throw new Error('메모 삭제 실패')
+
+      setMemos((previousMemos) =>
+        previousMemos.filter((memo) => memo.id !== memoId)
+      )
+    } catch {
+      setDeleteError('메모를 삭제하지 못했어요. 목록에는 그대로 남아 있어요.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="목록 탐색">
@@ -172,6 +239,10 @@ function App() {
           {completeError && (
             <p className="notice" role="alert">{completeError}</p>
           )}
+          {completeError && (
+            <p className="notice" role="alert">{completeError}</p>
+          )}
+          {deleteError && <p className="notice" role="alert">{deleteError}</p>}
 
           {isLoading ? (
             <p className="loading-message" role="status">메모를 불러오는 중입니다.</p>
@@ -195,11 +266,45 @@ function App() {
                     type="button"
                     className="memo-marker"
                     onClick={() => handleComplete(memo.id)}
-                    disabled={completingId !== null}
+                    disabled={completingId !== null || editingId !== null || deletingId !== null}
                     aria-label={`${memo.content} 완료`}
                     aria-busy={completingId === memo.id}
                   />
-                  <span className="memo-text">{memo.content}</span>
+                  {editingId === memo.id ? (
+                    <form onSubmit={handleEditSubmit}>
+                      <input
+                        aria-label="메모 내용 수정"
+                        value={editContent}
+                        onChange={(event) => setEditContent(event.target.value)}
+                        disabled={isSavingEdit}
+                      />
+                      <button type="submit" disabled={isSavingEdit || editContent.trim() === ''}>
+                        {isSavingEdit ? '저장 중…' : '저장'}
+                      </button>
+                      <button type="button" onClick={() => setEditingId(null)} disabled={isSavingEdit}>
+                        취소
+                      </button>
+                      {editError && <p role="alert">{editError}</p>}
+                    </form>
+                  ) : (
+                    <>
+                      <span className="memo-text">{memo.content}</span>
+                      <button
+                        type="button"
+                        onClick={() => startEditing(memo)}
+                        disabled={editingId !== null || deletingId !== null || completingId !== null}
+                      >
+                        수정
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(memo.id)}
+                        disabled={editingId !== null || deletingId !== null || completingId !== null}
+                      >
+                        {deletingId === memo.id ? '삭제 중…' : '삭제'}
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
