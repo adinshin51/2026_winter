@@ -2,7 +2,7 @@ import sqlite3
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, StrictBool
 
@@ -13,8 +13,9 @@ class MemoCreate(BaseModel):
     content: str
 
 
-class MemoCompletionUpdate(BaseModel):
-    completed: StrictBool
+class MemoUpdate(BaseModel):
+    content: str | None = None
+    completed: StrictBool | None = None
 
 
 @asynccontextmanager
@@ -44,7 +45,7 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
 # 이 설정은 http://localhost:5173에서 열린 화면이 메모 목록을 조회하거나
@@ -52,15 +53,24 @@ app.add_middleware(
 
 
 @app.get("/memos")
-def get_memos():
+def get_memos(include_completed: bool = False):
+    query = "SELECT id, content, completed FROM memos"
+
+    if not include_completed:
+        query += " WHERE completed = 0"
+
+    query += " ORDER BY id"
+
     with closing(sqlite3.connect(DB_PATH)) as conn:
-        rows = conn.execute(
-            "SELECT id, content FROM memos WHERE completed = 0 ORDER BY id"
-        ).fetchall()
+        rows = conn.execute(query).fetchall()
 
     return [
-        {"id": memo_id, "content": content, "completed": False}
-        for memo_id, content in rows
+        {
+            "id": memo_id,
+            "content": content,
+            "completed": bool(completed),
+        }
+        for memo_id, content, completed in rows
     ]
 
 
@@ -83,17 +93,75 @@ def create_memo(memo: MemoCreate):
 
 
 @app.patch("/memos/{id}")
-def update_memo_completion(id: int, memo: MemoCompletionUpdate):
-    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-        cursor = conn.execute(
-            "UPDATE memos SET completed = ? WHERE id = ?",
-            (int(memo.completed), id),
-        )
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="메모를 찾을 수 없습니다.")
+def update_memo(id: int, memo: MemoUpdate):
+    # 요청에서 실제로 전달한 항목만 수정합니다.
+    changes = memo.model_dump(exclude_unset=True)
 
-        (content,) = conn.execute(
-            "SELECT content FROM memos WHERE id = ?", (id,)
+    if not changes:
+        raise HTTPException(
+            status_code=422,
+            detail="수정할 항목을 입력해 주세요.",
+        )
+
+    if any(value is None for value in changes.values()):
+        raise HTTPException(
+            status_code=422,
+            detail="수정할 값에 null을 사용할 수 없습니다.",
+        )
+
+    if "content" in changes:
+        changes["content"] = changes["content"].strip()
+
+        if not changes["content"]:
+            raise HTTPException(
+                status_code=422,
+                detail="메모 내용을 입력해 주세요.",
+            )
+
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        # 기존 값을 읽고 수정하는 동안 다른 쓰기가 끼어들지 않게 합니다.
+        conn.execute("BEGIN IMMEDIATE")
+
+        row = conn.execute(
+            "SELECT content, completed FROM memos WHERE id = ?",
+            (id,),
         ).fetchone()
 
-    return {"id": id, "content": content, "completed": memo.completed}
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail="메모를 찾을 수 없습니다.",
+            )
+
+        old_content, old_completed = row
+        content = changes.get("content", old_content)
+        completed = changes.get("completed", bool(old_completed))
+
+        conn.execute(
+            "UPDATE memos SET content = ?, completed = ? WHERE id = ?",
+            (content, int(completed), id),
+        )
+
+    return {
+        "id": id,
+        "content": content,
+        "completed": completed,
+    }
+
+
+@app.delete("/memos/{id}", status_code=204, response_class=Response)
+def delete_memo(id: int):
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        cursor = conn.execute(
+            "DELETE FROM memos WHERE id = ?",
+            (id,),
+        )
+
+        if cursor.rowcount == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="메모를 찾을 수 없습니다.",
+            )
+
+    # 204 응답에는 JSON을 포함한 본문을 넣지 않습니다.
+    return Response(status_code=204)
