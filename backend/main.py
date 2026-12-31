@@ -52,15 +52,24 @@ app.add_middleware(
 
 
 @app.get("/memos")
-def get_memos():
+def get_memos(include_completed: bool = False):
+    query = "SELECT id, content, completed FROM memos"
+
+    if not include_completed:
+        query += " WHERE completed = 0"
+
+    query += " ORDER BY id"
+
     with closing(sqlite3.connect(DB_PATH)) as conn:
-        rows = conn.execute(
-            "SELECT id, content FROM memos WHERE completed = 0 ORDER BY id"
-        ).fetchall()
+        rows = conn.execute(query).fetchall()
 
     return [
-        {"id": memo_id, "content": content, "completed": False}
-        for memo_id, content in rows
+        {
+            "id": memo_id,
+            "content": content,
+            "completed": bool(completed),
+        }
+        for memo_id, content, completed in rows
     ]
 
 
