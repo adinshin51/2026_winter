@@ -215,3 +215,87 @@
   .composer-area { padding: 16px 20px max(22px, env(safe-area-inset-bottom)); }
   .memo-form button { min-height: 44px; }
 }
+
+.list-link {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #25252a;
+  font-family: inherit;
+}
+
+.list-link + .list-link {
+  margin-top: 4px;
+}
+
+.list-link[aria-current="page"] {
+  background: #007aff;
+  color: #fff;
+}
+.memo-marker--checked::before {
+  content: '✓';
+  display: grid;
+  place-items: center;
+  color: #007aff;
+  background: #eaf3ff;
+  border-color: #007aff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.memo-action {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #f2f2f7;
+  color: #515158;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.memo-row > .memo-action {
+  align-self: center;
+}
+
+.memo-action--edit {
+  color: #0068d7;
+  background: #eaf3ff;
+}
+
+.memo-action--delete {
+  color: #ad3a32;
+  background: #fcecea;
+}
+
+.memo-action:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.memo-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.memo-edit-form {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.memo-edit-form input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #d9dce3;
+  border-radius: 8px;
+  font: inherit;
+}
