@@ -117,7 +117,7 @@ function App() {
       const response = await fetch(`${API_URL}/memos/${memo.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed: true }),
+        body: JSON.stringify({ completed: !memo.completed }),
       })
 
       if (!response.ok) throw new Error('완료 상태 변경 실패')
@@ -285,25 +285,29 @@ function App() {
                   <li className="memo-row" key={memo.id}>
                   <button
                     type="button"
-                    className="memo-marker"
+                    className={memo.completed ? 'memo-marker memo-marker--checked' : 'memo-marker'}
                     onClick={() => handleComplete(memo)}
                     disabled={completingId !== null || editingId !== null || deletingId !== null}
-                    aria-label={`${memo.content} 완료 상태`}
+                    aria-label={`${memo.content} ${memo.completed ? '미완료로 되돌리기' : '완료하기'}`}
                     aria-busy={completingId === memo.id}
                     aria-pressed={memo.completed}
                   />
                   {editingId === memo.id ? (
-                    <form onSubmit={handleEditSubmit}>
+                    <form className="memo-edit-form" onSubmit={handleEditSubmit}>
                       <input
                         aria-label="메모 내용 수정"
                         value={editContent}
                         onChange={(event) => setEditContent(event.target.value)}
                         disabled={isSavingEdit}
                       />
-                      <button type="submit" disabled={isSavingEdit || editContent.trim() === ''}>
+                      <button type="submit"
+                        className="memo-action memo-action--edit"
+                        disabled={isSavingEdit || editContent.trim() === ''}>
                         {isSavingEdit ? '저장 중…' : '저장'}
                       </button>
-                      <button type="button" onClick={() => setEditingId(null)} disabled={isSavingEdit}>
+                      <button type="button"
+                        className="memo-action"
+                        onClick={() => setEditingId(null)} disabled={isSavingEdit}>
                         취소
                       </button>
                       {editError && <p role="alert">{editError}</p>}
@@ -314,6 +318,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() => startEditing(memo)}
+                        className="memo-action memo-action--edit"
                         disabled={editingId !== null || deletingId !== null || completingId !== null}
                       >
                         수정
@@ -321,6 +326,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() => handleDelete(memo.id)}
+                        className="memo-action memo-action--delete"
                         disabled={editingId !== null || deletingId !== null || completingId !== null}
                       >
                         {deletingId === memo.id ? '삭제 중…' : '삭제'}
