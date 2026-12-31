@@ -2,7 +2,7 @@ import sqlite3
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, StrictBool
 
@@ -45,7 +45,7 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
 # 이 설정은 http://localhost:5173에서 열린 화면이 메모 목록을 조회하거나
@@ -147,3 +147,21 @@ def update_memo(id: int, memo: MemoUpdate):
         "content": content,
         "completed": completed,
     }
+
+
+@app.delete("/memos/{id}", status_code=204, response_class=Response)
+def delete_memo(id: int):
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        cursor = conn.execute(
+            "DELETE FROM memos WHERE id = ?",
+            (id,),
+        )
+
+        if cursor.rowcount == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="메모를 찾을 수 없습니다.",
+            )
+
+    # 204 응답에는 JSON을 포함한 본문을 넣지 않습니다.
+    return Response(status_code=204)
