@@ -24,13 +24,20 @@ function App() {
   const [deletingId, setDeletingId] = useState(null)
   const [deleteError, setDeleteError] = useState('')
 
+  const [showCompleted, setShowCompleted] = useState(false)
+
+  const quickMemos = memos.filter((memo) => !memo.completed)
+  const completedMemos = memos.filter((memo) => memo.completed)
+  const visibleMemos = showCompleted ? completedMemos : quickMemos
+  const listTitle = showCompleted ? '완료된 할 일' : '퀵 메모'
+
   // 화면이 열리면 저장된 메모 목록을 가져옵니다.
   useEffect(() => {
     const controller = new AbortController()
 
     async function loadMemos() {
       try {
-        const response = await fetch(`${API_URL}/memos`, {
+        const response = await fetch(`${API_URL}/memos?include_completed=true`, {
           signal: controller.signal,
         })
 
@@ -100,36 +107,29 @@ function App() {
   }
 
   // 서버가 완료 처리를 확인한 메모만 화면 목록에서 제외합니다.
-  async function handleComplete(memoId) {
-    if (completingId !== null) {
-      return
-    }
+  async function handleComplete(memo) {
+    if (completingId !== null) return
 
-    setCompletingId(memoId)
+    setCompletingId(memo.id)
     setCompleteError('')
 
     try {
-      const response = await fetch(`${API_URL}/memos/${memoId}`, {
+      const response = await fetch(`${API_URL}/memos/${memo.id}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          completed: true,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed: true }),
       })
 
-      if (!response.ok) {
-        throw new Error('완료 처리 실패')
-      }
+      if (!response.ok) throw new Error('완료 상태 변경 실패')
 
+      const updatedMemo = await response.json()
       setMemos((previousMemos) =>
-        previousMemos.filter((memo) => memo.id !== memoId)
+        previousMemos.map((item) =>
+          item.id === updatedMemo.id ? updatedMemo : item
+        )
       )
     } catch {
-      setCompleteError(
-        '완료 처리에 실패했습니다. 메모는 그대로 유지됩니다.'
-      )
+      setCompleteError('완료 상태를 바꾸지 못했어요. 다시 시도해 주세요.')
     } finally {
       setCompletingId(null)
     }
@@ -211,26 +211,47 @@ function App() {
 
         <p className="sidebar-caption">목록</p>
         <nav>
-          <a className="list-link" href="#memo-heading" aria-current="page">
+          <button
+            type="button"
+            className="list-link"
+            aria-current={!showCompleted ? 'page' : undefined}
+            onClick={() => setShowCompleted(false)}
+          >
             <span className="list-icon" aria-hidden="true">≡</span>
             <span>퀵 메모</span>
-            <span className="sidebar-count">{isLoading || loadError ? '—' : memos.length}</span>
-          </a>
+            <span className="sidebar-count">{quickMemos.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className="list-link"
+            aria-current={showCompleted ? 'page' : undefined}
+            onClick={() => setShowCompleted(true)}
+          >
+            <span className="list-icon" aria-hidden="true">✓</span>
+            <span>완료된 할 일</span>
+            <span className="sidebar-count">{completedMemos.length}</span>
+          </button>
         </nav>
 
         <p className="sidebar-note">작은 할 일도 잊지 않도록.</p>
       </aside>
 
       <main className="memo-pane">
-        <div className="pane-toolbar">나의 목록 <span aria-hidden="true">/</span> 퀵 메모</div>
+        <div className="pane-toolbar">
+          나의 목록 <span aria-hidden="true">/</span> {listTitle}
+        </div>
 
         <header className="memo-header">
           <div>
-            <h1 id="memo-heading" tabIndex={-1}>퀵 메모</h1>
+            <h1 id="memo-heading" tabIndex={-1}>{listTitle}</h1>
             <p className="memo-description">생각난 일을 가볍게 적어두세요.</p>
           </div>
-          <span className="memo-count" aria-label={loadError || isLoading ? '메모 수 확인 중' : `메모 ${memos.length}개`}>
-            {isLoading || loadError ? '—' : memos.length}
+          <span
+            className="memo-count"
+            aria-label={loadError || isLoading ? '메모 수 확인 중' : `메모 ${visibleMemos.length}개`}
+          >
+            {isLoading || loadError ? '—' : visibleMemos.length}
           </span>
         </header>
 
@@ -246,7 +267,7 @@ function App() {
 
           {isLoading ? (
             <p className="loading-message" role="status">메모를 불러오는 중입니다.</p>
-          ) : memos.length === 0 ? (
+          ) : visibleMemos.length === 0 ? (
             <div className="empty-state">
               <svg className="empty-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
                 <rect x="13" y="7" width="38" height="50" rx="8" stroke="currentColor" strokeWidth="2" />
@@ -260,15 +281,16 @@ function App() {
             </div>
           ) : (
             <ul className="memo-list">
-              {memos.map((memo) => (
-                <li className="memo-row" key={memo.id}>
+                {visibleMemos.map((memo) => (
+                  <li className="memo-row" key={memo.id}>
                   <button
                     type="button"
                     className="memo-marker"
-                    onClick={() => handleComplete(memo.id)}
+                    onClick={() => handleComplete(memo)}
                     disabled={completingId !== null || editingId !== null || deletingId !== null}
-                    aria-label={`${memo.content} 완료`}
+                    aria-label={`${memo.content} 완료 상태`}
                     aria-busy={completingId === memo.id}
+                    aria-pressed={memo.completed}
                   />
                   {editingId === memo.id ? (
                     <form onSubmit={handleEditSubmit}>
