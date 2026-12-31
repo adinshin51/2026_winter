@@ -13,8 +13,9 @@ class MemoCreate(BaseModel):
     content: str
 
 
-class MemoCompletionUpdate(BaseModel):
-    completed: StrictBool
+class MemoUpdate(BaseModel):
+    content: str | None = None
+    completed: StrictBool | None = None
 
 
 @asynccontextmanager
@@ -92,17 +93,57 @@ def create_memo(memo: MemoCreate):
 
 
 @app.patch("/memos/{id}")
-def update_memo_completion(id: int, memo: MemoCompletionUpdate):
-    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-        cursor = conn.execute(
-            "UPDATE memos SET completed = ? WHERE id = ?",
-            (int(memo.completed), id),
-        )
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="메모를 찾을 수 없습니다.")
+def update_memo(id: int, memo: MemoUpdate):
+    # 요청에서 실제로 전달한 항목만 수정합니다.
+    changes = memo.model_dump(exclude_unset=True)
 
-        (content,) = conn.execute(
-            "SELECT content FROM memos WHERE id = ?", (id,)
+    if not changes:
+        raise HTTPException(
+            status_code=422,
+            detail="수정할 항목을 입력해 주세요.",
+        )
+
+    if any(value is None for value in changes.values()):
+        raise HTTPException(
+            status_code=422,
+            detail="수정할 값에 null을 사용할 수 없습니다.",
+        )
+
+    if "content" in changes:
+        changes["content"] = changes["content"].strip()
+
+        if not changes["content"]:
+            raise HTTPException(
+                status_code=422,
+                detail="메모 내용을 입력해 주세요.",
+            )
+
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+        # 기존 값을 읽고 수정하는 동안 다른 쓰기가 끼어들지 않게 합니다.
+        conn.execute("BEGIN IMMEDIATE")
+
+        row = conn.execute(
+            "SELECT content, completed FROM memos WHERE id = ?",
+            (id,),
         ).fetchone()
 
-    return {"id": id, "content": content, "completed": memo.completed}
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail="메모를 찾을 수 없습니다.",
+            )
+
+        old_content, old_completed = row
+        content = changes.get("content", old_content)
+        completed = changes.get("completed", bool(old_completed))
+
+        conn.execute(
+            "UPDATE memos SET content = ?, completed = ? WHERE id = ?",
+            (content, int(completed), id),
+        )
+
+    return {
+        "id": id,
+        "content": content,
+        "completed": completed,
+    }
